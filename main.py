@@ -41,7 +41,7 @@ CARD_DATABASE = {
         "attack": "Shield Bash: 15 dmg, root",
         "signature": "Bastion: +20 Arm self/adj",
         "oath_desc": "Tank: Block 50 dmg",
-        "oath_max":30,
+        "oath_max": 30,
         "needs_target": {"passive": True, "attack": True, "signature": False},
         "auto_passive": False,
     },
@@ -449,7 +449,7 @@ class GameManager:
             bonus_dmg += 5
             card.whetstone_buff = False
         if card.name == "Lancer" and card.just_swapped:
-            bonus_dmg += 5
+            bonus_dmg += 10 if card.promoted else 5
         if card.name == "Slayer":
             team = self.get_team(card.owner)
             idx = team.index(card)
@@ -465,7 +465,7 @@ class GameManager:
         if self.pending_action == "attack":
             base_map = {
                 "Knight": 15,
-                "Archer": 20,
+                "Archer": 25 if card.promoted else 20,
                 "Lancer": 15,
                 "Cleric": 10,
                 "Armourer": 15,
@@ -473,6 +473,10 @@ class GameManager:
             }
             dmg = base_map.get(card.name, 15) + bonus_dmg
             self.apply_damage(card, target, dmg, pierce=is_pierce)
+
+            if card.name == "Lancer" and card.just_swapped and not card.promoted:
+                card.oath_progress += 1
+                self.check_oath_promotion(card)
 
             if not target.is_dead:
                 if card.name == "Knight":
@@ -682,10 +686,6 @@ class GameManager:
 
                                 c1.just_swapped = True
                                 c2.just_swapped = True
-                                for c in (c1, c2):
-                                    if c.name == "Lancer" and not c.promoted:
-                                        c.oath_progress += 1
-                                        self.check_oath_promotion(c)
 
                                 self.apply_cleric_auras()
                                 self.swap_used = True
