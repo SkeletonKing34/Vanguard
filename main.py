@@ -7,6 +7,9 @@ WIDTH, HEIGHT = 1000, 700
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Vanguard")
 
+bg_raw = pygame.image.load("bg.png")
+bg = pygame.transform.scale(bg_raw, (WIDTH, HEIGHT))
+
 # Colors
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
@@ -33,17 +36,17 @@ huge_font = pygame.font.SysFont("aptos", 56, bold=True)
 # --- Card Database ---
 CARD_DATABASE = {
     "Knight": {
-        "hp": 120,
+        "hp": 80,
         "passive": "Blockade: +5 Arm adj",
         "attack": "Shield Bash: 15 dmg, root",
         "signature": "Bastion: +20 Arm self/adj",
         "oath_desc": "Tank: Block 50 dmg",
-        "oath_max": 50,
+        "oath_max":30,
         "needs_target": {"passive": True, "attack": True, "signature": False},
         "auto_passive": False,
     },
     "Archer": {
-        "hp": 80,
+        "hp": 70,
         "passive": "Pierce: Ignore armour",
         "attack": "Shot: 20 dmg front/adj",
         "signature": "Poison Arrow: 20 dmg + Poison",
@@ -53,7 +56,7 @@ CARD_DATABASE = {
         "auto_passive": True,
     },
     "Lancer": {
-        "hp": 90,
+        "hp": 70,
         "passive": "Momentum: +5 dmg after swap",
         "attack": "Stab: 15 dmg front/adj",
         "signature": "Sweep: 20 dmg + 10 adj",
@@ -63,7 +66,7 @@ CARD_DATABASE = {
         "auto_passive": True,
     },
     "Cleric": {
-        "hp": 100,
+        "hp": 75,
         "passive": "Aura: Adj allies ignore debuffs",
         "attack": "Jab: 10 dmg, Weaken",
         "signature": "Silence: 20 dmg, Wind target",
@@ -73,7 +76,7 @@ CARD_DATABASE = {
         "auto_passive": True,
     },
     "Armourer": {
-        "hp": 110,
+        "hp": 75,
         "passive": "Whetstone: +5 dmg to adj ally",
         "attack": "Flatten: 15 dmg",
         "signature": "Re-Equip: +20 Arm adj allies",
@@ -83,7 +86,7 @@ CARD_DATABASE = {
         "auto_passive": False,
     },
     "Slayer": {
-        "hp": 85,
+        "hp": 65,
         "passive": "Opportunist: +5 dmg if empty adj",
         "attack": "Cleave: 20 dmg (+5 if winded)",
         "signature": "Inferno: 50 dmg, self 20 pierce",
@@ -246,14 +249,6 @@ class GameManager:
         self.quit_btn = pygame.Rect(WIDTH // 2 - 125, HEIGHT // 2 + 80, 250, 60)
         self.restart_btn = pygame.Rect(WIDTH // 2 - 125, HEIGHT // 2 + 40, 250, 60)
 
-        # Pre-render Wooden Table Background
-        self.wood_bg = pygame.Surface((WIDTH, HEIGHT))
-        self.wood_bg.fill((133, 94, 66))
-        for i in range(0, WIDTH, 80):
-            pygame.draw.line(self.wood_bg, (101, 67, 33), (i, 0), (i, HEIGHT), 4)
-            pygame.draw.line(self.wood_bg, (115, 80, 50), (i + 30, 0), (i + 30, HEIGHT), 1)
-            pygame.draw.line(self.wood_bg, (110, 75, 45), (i + 50, 0), (i + 50, HEIGHT), 2)
-
         # Draft Phase Variables
         self.available_classes = list(CARD_DATABASE.keys())
         self.draft_cursor = 0
@@ -389,6 +384,10 @@ class GameManager:
         final_dmg = max(0, amount)
         damage_blocked = 0
 
+        if target.name == "Knight" and final_dmg > 0:
+            target.oath_progress += final_dmg
+            self.check_oath_promotion(target)
+
         if not pierce and target.armour > 0:
             if target.armour >= final_dmg:
                 damage_blocked = final_dmg
@@ -398,10 +397,6 @@ class GameManager:
                 damage_blocked = target.armour
                 final_dmg -= target.armour
                 target.armour = 0
-
-        if target.name == "Knight" and damage_blocked > 0:
-            target.oath_progress += damage_blocked
-            self.check_oath_promotion(target)
 
         target.hp -= final_dmg
         self.combat_log = f"{source.name} hit {target.name} for {final_dmg} dmg! (Blocked: {damage_blocked})"
@@ -564,10 +559,19 @@ class GameManager:
                     break
 
     def handle_mouse_motion(self, pos):
-        if self.state == "BATTLE" and self.battle_substate == "TARGET_SELECT":
+        if self.state in ["DRAFT_P1", "DRAFT_P2"]:
+            for i, c in enumerate(self.draft_display_cards):
+                if c.rect.collidepoint(pos):
+                    self.draft_cursor = i
+                    break
+
+        elif self.state == "BATTLE" and self.battle_substate == "TARGET_SELECT":
+            if not self.valid_targets:
+                return
             for i, t in enumerate(self.valid_targets):
                 if t.rect.collidepoint(pos):
-                    self.valid_targets[self.target_index].is_current_target = False
+                    if 0 <= self.target_index < len(self.valid_targets):
+                        self.valid_targets[self.target_index].is_current_target = False
                     self.target_index = i
                     t.is_current_target = True
                     break
@@ -735,10 +739,10 @@ class GameManager:
                     else:
                         if action == "signature":
                             if card.name == "Knight":
-                                card.armour += 20
+                                card.armour += 10
                                 for adj in self.get_adjacent_cards(card, alive_only=True):
-                                    adj.armour += 20
-                                self.combat_log = "Knight used Bastion: +20 Armour to self & adjacent allies!"
+                                    adj.armour += 10
+                                self.combat_log = "Knight used Bastion: +10 Armour to self & adjacent allies!"
                             elif card.name == "Armourer":
                                 for adj in self.get_adjacent_cards(card, alive_only=True):
                                     adj.armour += 20
@@ -763,7 +767,7 @@ class GameManager:
                     self.pending_action = None
 
     def draw(self, surface):
-        surface.blit(self.wood_bg, (0, 0))
+        surface.blit(bg, (0, 0))
 
         # --- DRAW START UI ---
         if self.state == "START":
@@ -857,22 +861,31 @@ class GameManager:
 def main():
     clock = pygame.time.Clock()
     game = GameManager()
+    running = True
 
-    while True:
+    while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
+                running = False
             elif event.type == pygame.KEYDOWN:
                 game.handle_keydown(event)
             elif event.type == pygame.MOUSEBUTTONDOWN:
-                game.handle_mouse(event)
+                if event.button == 1 and game.state == "START" and game.quit_btn.collidepoint(event.pos):
+                    running = False
+                else:
+                    game.handle_mouse(event)
             elif event.type == pygame.MOUSEMOTION:
-                game.handle_mouse_motion(event)
+                game.handle_mouse_motion(event.pos)
+
+        if not running:
+            break
 
         game.draw(screen)
         pygame.display.flip()
         clock.tick(60)
+
+    pygame.quit()
+    sys.exit()
 
 
 if __name__ == "__main__":
